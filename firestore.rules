@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isMe() {
+      return request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.token.email == 'YOUR_GMAIL@gmail.com';
+    }
+    match /categories/{id} { allow read, write: if isMe(); }
+    match /entries/{id}    { allow read, write: if isMe(); }
+    match /{document=**}   { allow read, write: if false; }
+  }
+}
