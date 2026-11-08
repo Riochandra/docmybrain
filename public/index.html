@@ -874,8 +874,32 @@
     }
     .empty-editor button:hover { background: var(--btn-hover); }
 
+    .menu-toggle { display: none; }
+    .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sidebar-backdrop { display: none; }
+
     @media (max-width: 720px) {
-      .sidebar { width: 260px; flex-basis: 260px; }
+      header { padding: 0 12px; }
+      .brand { font-size: 15px; }
+      .header-right { gap: 8px; flex: 0 0 auto; }
+      .menu-toggle { display: flex; flex: 0 0 auto; }
+
+      .app-body { position: relative; }
+      /* sidebar becomes a slide-over drawer */
+      .sidebar {
+        position: absolute; top: 0; bottom: 0; left: 0;
+        width: min(86vw, 340px); flex: none;
+        z-index: 40;
+        transform: translateX(-102%);
+        transition: transform .2s ease;
+      }
+      body.sidebar-open .sidebar { transform: none; box-shadow: 4px 0 24px var(--shadow); }
+      body.sidebar-open .sidebar-backdrop {
+        display: block; position: absolute; inset: 0; z-index: 39;
+        background: rgba(0,0,0,0.35);
+      }
+      .editor-panel { min-width: 0; width: 100%; flex: 1 1 auto; }
       .editor-inner { padding: 24px 16px 100px; }
     }
 
@@ -1071,7 +1095,10 @@
 <body class="theme-light">
 
 <header>
-  <div class="brand"><span>DOCUMENTING</span> My Brain</div>
+  <div class="header-left">
+    <button class="icon-circle menu-toggle" id="sidebarToggle" title="Journals" aria-label="Show journal list">☰</button>
+    <div class="brand"><span>DOCUMENTING</span> My Brain</div>
+  </div>
   <div class="header-right">
     <div class="menu-wrap">
       <button class="icon-circle" id="themeBtn" title="Theme">🎨</button>
@@ -1136,6 +1163,8 @@
       <div id="categoryList"></div>
     </div>
   </aside>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
   <main class="editor-panel">
     <div class="editor-toolbar" id="toolbar" style="display:none;">
@@ -2031,7 +2060,14 @@
     }, 400);
   }
 
+  function closeSidebarMobile() { document.body.classList.remove('sidebar-open'); }
+  document.getElementById('sidebarToggle').addEventListener('click', () => {
+    document.body.classList.toggle('sidebar-open');
+  });
+  document.getElementById('sidebarBackdrop').addEventListener('click', closeSidebarMobile);
+
   function selectEntry(id) {
+    closeSidebarMobile();
     activeId = id;
     renderSidebar();
     renderEditor();
@@ -2051,6 +2087,7 @@
     };
     entries.push(entry);
     persistEntries();
+    closeSidebarMobile();
     activeId = entry.id;
     renderSidebar();
     renderEditor();
@@ -2927,6 +2964,9 @@
     persistCategories(); // pushes the 'uncategorized' system category on first run
     renderSidebar();
     renderEditor();
+    if (window.matchMedia('(max-width: 720px)').matches && !activeId) {
+      document.body.classList.add('sidebar-open');
+    }
     if (!syncDirty && !syncing) els.saveStatus.textContent = 'Saved';
   }
 
@@ -2942,7 +2982,6 @@
 
   // Firebase console -> Project settings -> Your apps -> Web app -> config.
   // These values are public identifiers, not secrets; access is enforced by firestore.rules.
-  // Your web app's Firebase configuration
   const firebaseConfig = {
     apiKey: "AIzaSyBb9LzGatwkcW4I1Kx3cSoKby7_CNfK_KE",
     authDomain: "docmybrain.firebaseapp.com",
@@ -2951,6 +2990,7 @@
     messagingSenderId: "151124391673",
     appId: "1:151124391673:web:e51ca8ed3aeb9000ce9428"
   };
+
 
   try {
     const app = initializeApp(firebaseConfig);
