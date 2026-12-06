@@ -1527,7 +1527,10 @@
 
   function persistCategories() { queueSync(); }
   function persistEntries() { queueSync(); }
-  function persistFavColors() { localStorage.setItem(FAV_COLORS_KEY, JSON.stringify(favColors)); }
+  function persistFavColors() {
+    localStorage.setItem(FAV_COLORS_KEY, JSON.stringify(favColors)); // local cache
+    if (fb && booted) fb.saveSettings({ favColors: favColors.slice() });
+  }
 
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -3056,6 +3059,17 @@
     ensureUncategorized();
     synced.categories = new Map(categories.map(c => [c.id, JSON.stringify(c)]));
     synced.entries = new Map(entries.map(e => [e.id, JSON.stringify(e)]));
+    const prefs = await fb.loadSettings();
+    if (prefs && Array.isArray(prefs.favColors)) {
+      const list = prefs.favColors.filter(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 10);
+      if (list.length) {
+        favColors = list;
+        localStorage.setItem(FAV_COLORS_KEY, JSON.stringify(favColors));
+      }
+    } else if (prefs === null && favColors.length) {
+      fb.saveSettings({ favColors: favColors.slice() }); // first run: upload this device's list
+    }
+    renderFavColors();
     booted = true;
     persistCategories(); // pushes the 'uncategorized' system category on first run
     renderSidebar();
@@ -3073,7 +3087,7 @@
   import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
   import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut }
     from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-  import { getFirestore, collection, getDocs, doc, writeBatch }
+  import { getFirestore, collection, getDocs, doc, getDoc, setDoc, writeBatch }
     from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
   // Firebase console -> Project settings -> Your apps -> Web app -> config.
@@ -3115,6 +3129,18 @@
           const [c, e] = await Promise.all([getDocs(collection(db, 'categories')), getDocs(collection(db, 'entries'))]);
           return { categories: c.docs.map(d => d.data()), entries: e.docs.map(d => d.data()) };
         } catch (err) { throw wrap(err); }
+      },
+      // Small per-user preferences (favorite colors). Never throws: a failure here
+      // must not break loading or sign the user out.
+      async loadSettings() {
+        try {
+          const snap = await getDoc(doc(db, 'settings', 'prefs'));
+          return snap.exists() ? snap.data() : null;
+        } catch (err) { console.warn('settings load failed', err); return undefined; }
+      },
+      async saveSettings(data) {
+        try { await setDoc(doc(db, 'settings', 'prefs'), data, { merge: true }); }
+        catch (err) { console.warn('settings save failed', err); }
       },
       async push(upserts, deletes) {
         const ops = [];
