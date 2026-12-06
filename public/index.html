@@ -1204,6 +1204,7 @@
         <span id="colorSwatch" style="border-bottom-color:#8b5e3c;">A</span>
         <input type="color" id="fontColorInput" value="#8b5e3c">
       </label>
+      <button class="tb-hex-btn" id="resetColorBtn" title="Reset font color: selected text, or white/gray text in the whole entry if nothing is selected">A✕</button>
 
       <span class="tb-sep"></span>
       <span class="save-status" id="saveStatus">Saved</span>
@@ -1351,6 +1352,7 @@
     favAddBtn: document.getElementById('favAddBtn'),
     favAddInput: document.getElementById('favAddInput'),
     hexBtn: document.getElementById('hexBtn'),
+    resetColorBtn: document.getElementById('resetColorBtn'),
     hexOverlay: document.getElementById('hexOverlay'),
     hexInput: document.getElementById('hexInput'),
     hexPreview: document.getElementById('hexPreview'),
@@ -2613,6 +2615,100 @@
   });
 
   // ====================================================
+  // Reset font color
+  //  - text selected  -> remove any color from the selection
+  //  - nothing selected -> remove only neutral colors (white/gray/black) from the whole entry,
+  //    so intentional colors (blue titles, orange highlights) stay.
+  // ====================================================
+  function isNeutralColor(value) {
+    const probe = document.createElement('span');
+    probe.style.color = value;
+    if (!probe.style.color) return false;
+    document.body.appendChild(probe);
+    const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g);
+    probe.remove();
+    if (!m) return false;
+    const [r, g, b] = m.slice(0, 3).map(Number);
+    return Math.max(r, g, b) - Math.min(r, g, b) < 40;
+  }
+
+  function stripColorFrom(el, onlyNeutral) {
+    let removed = 0;
+    if (el.tagName === 'FONT' && el.hasAttribute('color')) {
+      if (!onlyNeutral || isNeutralColor(el.getAttribute('color'))) { el.removeAttribute('color'); removed++; }
+    }
+    if (el.style && el.style.color) {
+      if (!onlyNeutral || isNeutralColor(el.style.color)) {
+        el.style.removeProperty('color');
+        if (!el.getAttribute('style')) el.removeAttribute('style');
+        removed++;
+      }
+    }
+    // clean up wrappers that no longer carry anything
+    if (removed && (el.tagName === 'FONT' || el.tagName === 'SPAN') && el.attributes.length === 0) {
+      while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+      el.remove();
+    }
+    return removed;
+  }
+
+  let resetToastTimer = null;
+  function showResetToast(message, undoHtml) {
+    let t = document.getElementById('resetToast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'resetToast';
+      t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:300;' +
+        'background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;' +
+        'box-shadow:0 8px 20px var(--shadow);padding:10px 14px;font-size:13px;display:flex;gap:12px;align-items:center;';
+      document.body.appendChild(t);
+    }
+    t.textContent = '';
+    const msg = document.createElement('span');
+    msg.textContent = message;
+    t.appendChild(msg);
+    if (undoHtml !== undefined) {
+      const u = document.createElement('button');
+      u.textContent = 'Undo';
+      u.style.cssText = 'background:none;border:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;';
+      u.addEventListener('click', () => {
+        const area = document.getElementById('editorArea');
+        if (area) { area.innerHTML = undoHtml; area.dispatchEvent(new Event('input')); }
+        t.remove();
+      });
+      t.appendChild(u);
+    }
+    t.style.display = 'flex';
+    clearTimeout(resetToastTimer);
+    resetToastTimer = setTimeout(() => { t.style.display = 'none'; }, 8000);
+  }
+
+  function resetFontColor() {
+    const area = document.getElementById('editorArea');
+    if (!area) return;
+    const before = area.innerHTML;
+    const sel = window.getSelection();
+    const hasSelection = sel.rangeCount > 0 && !sel.isCollapsed && area.contains(sel.anchorNode);
+    const range = hasSelection ? sel.getRangeAt(0) : null;
+    const onlyNeutral = !hasSelection;
+
+    const candidates = Array.from(area.querySelectorAll('font[color], [style*="color"]'))
+      .filter(el => !range || range.intersectsNode(el));
+    let removed = 0;
+    candidates.forEach(el => { removed += stripColorFrom(el, onlyNeutral); });
+
+    if (removed === 0) {
+      showResetToast(hasSelection ? 'No font color in the selection.' : 'No white/gray text colors found in this entry.');
+      return;
+    }
+    area.dispatchEvent(new Event('input')); // triggers autosave
+    showResetToast('Font color reset (' + removed + ').', before);
+  }
+
+  els.resetColorBtn.addEventListener('mousedown', (e) => e.preventDefault()); // keep the text selection
+  els.resetColorBtn.addEventListener('click', resetFontColor);
+
+  // ====================================================
   // New entry modal
   // ====================================================
   function todayInputValue() {
@@ -2983,14 +3079,11 @@
   // Firebase console -> Project settings -> Your apps -> Web app -> config.
   // These values are public identifiers, not secrets; access is enforced by firestore.rules.
   const firebaseConfig = {
-    apiKey: "AIzaSyBb9LzGatwkcW4I1Kx3cSoKby7_CNfK_KE",
-    authDomain: "docmybrain.firebaseapp.com",
-    projectId: "docmybrain",
-    storageBucket: "docmybrain.firebasestorage.app",
-    messagingSenderId: "151124391673",
-    appId: "1:151124391673:web:e51ca8ed3aeb9000ce9428"
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID'
   };
-
 
   try {
     const app = initializeApp(firebaseConfig);
